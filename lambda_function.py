@@ -17,7 +17,6 @@ SALESFORCE_API_BASE_URL = os.environ["SALESFORCE_API_BASE_URL"] # e.g.: successa
 SALESFORCE_API_DOCUMENT_PATH = os.environ["SALESFORCE_API_DOCUMENT_PATH"] # e.g.: 'services/apexrest/document'
 
 
-# Functions
 def iso8601_to_date_string(iso_str):
     """
     Convert ISO 8601 date-time string to YYYY-MM-DD. Returns None if missing, empty, or invalid.
