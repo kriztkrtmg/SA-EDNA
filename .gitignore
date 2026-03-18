@@ -1,0 +1,8 @@
+# Private key (never commit)
+server.key
+
+# CloudWatch error logs
+error_logs/
+
+# secret keys
+.secrets

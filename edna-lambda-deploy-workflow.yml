@@ -1,0 +1,97 @@
+name: EDNA Lambda Deployment Workflow
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      python-version:
+        description: 'Python version to setup'
+        required: false
+        default: '3.9'
+        type: string
+      file-extensions:
+        description: 'File extensions to include in the deployment package'
+        required: false
+        default: '*.py'
+        type: string 
+      branch:
+        description: 'Branch to deploy'
+        required: false
+        default: 'prod'
+        type: string
+    secrets:
+      AWS_ACCESS_KEY_ID:
+        required: true
+      AWS_SECRET_ACCESS_KEY:
+        required: true
+      SA_PIPELINES_SLACK_HOOK_URL:
+        required: true
+jobs:
+  zip-deploy-lambda:
+    runs-on: ubuntu-latest
+    steps:
+      # Set environment variables for the uppercase branch name and repo name.
+      - name: Set Environment Variables
+        run: |
+          echo "REPO_NAME=$(echo ${{ github.repository }} | cut -d'/' -f2)" >> $GITHUB_ENV
+
+      # Limit caller repositories to `devops*`
+      - name: Check Repository Access
+        run: |
+          if [[ ! $REPO_NAME == edna* ]]; then
+            echo "Error: Repository $REPO_NAME is not allowed to use this workflow."
+            exit 1
+          fi
+
+      # Check out the code of the calling repository.
+      - name: Checkout
+        uses: actions/checkout@v2
+
+      # Setup the specified Python version.
+      - name: Set up Python
+        uses: actions/setup-python@v1
+        with:
+          python-version: ${{ inputs.python-version }}
+      # Configure AWS credentials based on the branch/environment.
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      # Install the virtual environment tool.
+      - run: pip install virtualenv
+
+      # Create the virtual environment, install requirements, and create the deployment package.
+      - run: |
+          virtualenv venv
+          source venv/bin/activate
+          pip install -r requirements.txt
+          deactivate
+          cd venv/lib/python3.9/site-packages
+          zip -r ../../../../deployment-package.zip .
+          cd ../../../../
+
+      # Zip specified file types into the deployment package.
+      - name: Zip files
+        run: zip -g deployment-package.zip ${{ inputs.file-extensions }}
+
+      # Update the AWS Lambda function with the new code.
+      - name: Deploy to Lambda
+        run: |
+          if [[ "${{ github.ref_name }}" == "main" || "${{ github.ref_name }}" == "prod" ]]; then
+            FUNCTION_NAME=edna-prod-salesforce-document-upload
+          else
+            FUNCTION_NAME=edna-dev-salesforce-document-upload
+          fi
+          echo "Deploying to Lambda: $FUNCTION_NAME"
+          aws lambda update-function-code --function-name $FUNCTION_NAME --zip-file fileb://deployment-package.zip
+      # Notify Slack about the deployment status.
+      - name: Notify slack
+        if: always() # Ensure this step runs even if previous steps fail.
+        uses: slackapi/slack-github-action@v1.16.0
+        with:
+          payload: '{"text":"Repository: ${{ github.repository }}, Environment: ${{ github.ref_name }}, Branch: ${{ github.ref }}, Status: ${{ job.status }} "}'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SA_PIPELINES_SLACK_HOOK_URL }}

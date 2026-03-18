@@ -1,0 +1,18 @@
+name: Zip and deploy lambda
+
+on:
+  push:
+    branches:
+      - dev
+
+jobs:
+  deploy:
+    uses: successacademycharterschools/devops-github-actions/.github/workflows/edna-lambda-deploy-workflow.yml@main
+    secrets:
+        AWS_ACCESS_KEY_ID: ${{ secrets.NON_PROD_AWS_ACCESS_KEY_ID }}
+        AWS_SECRET_ACCESS_KEY: ${{ secrets.NON_PROD_AWS_SECRET_ACCESS_KEY }}
+        SA_PIPELINES_SLACK_HOOK_URL: ${{ secrets.SA_PIPELINES_SLACK_HOOK_URL }}
+    with:
+      python-version: '3.10' # Example of specifying explicit Python version
+      file-extensions: '*.py *.json' # Example of specifying multiple file types; adjust as needed.
+      branch: 'dev'
