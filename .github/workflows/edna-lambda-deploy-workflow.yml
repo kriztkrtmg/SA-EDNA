@@ -7,7 +7,7 @@ on:
       python-version:
         description: 'Python version to setup'
         required: false
-        default: '3.9'
+        default: '3.11'
         type: string
       file-extensions:
         description: 'File extensions to include in the deployment package'
@@ -69,7 +69,7 @@ jobs:
           source venv/bin/activate
           pip install -r requirements.txt
           deactivate
-          cd venv/lib/python3.9/site-packages
+          cd venv/lib/python3.11/site-packages
           zip -r ../../../../deployment-package.zip .
           cd ../../../../
 
