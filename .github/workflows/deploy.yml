@@ -6,7 +6,7 @@ on:
 
 jobs:
   deploy:
-    uses: successacademycharterschools/devops-github-actions/.github/workflows/edna-lambda-deploy-workflow.yml@main
+    uses: successacademycharterschools/devops-github-actions/.github/workflows/edna-lambda-deploy-workflow.yml@prod
     secrets:
       AWS_ACCESS_KEY_ID: ${{ github.ref == 'refs/heads/prod' && secrets.AWS_ACCESS_KEY_ID || secrets.NON_PROD_AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ github.ref == 'refs/heads/prod' && secrets.AWS_SECRET_ACCESS_KEY || secrets.NON_PROD_AWS_SECRET_ACCESS_KEY }}
