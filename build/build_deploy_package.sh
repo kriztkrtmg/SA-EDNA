@@ -17,20 +17,22 @@ mkdir -p "${PACKAGE_DIR}"
 # Install dependencies for Lambda (Amazon Linux 2 x86_64)
 # Use --platform to get Linux wheels when building on macOS; avoids "invalid ELF header"
 # For ARM Lambda, change to: manylinux2014_aarch64
+# Install Lambda deps (exclude boto3/botocore - in runtime).
+# Use Python 3.12 + manylinux_2_28 for cryptography; requires Lambda runtime Python 3.12 (Amazon Linux 2023, GLIBC 2.34).
 pip3 install --target "${PACKAGE_DIR}" \
-  --platform manylinux2014_x86_64 \
-  --python-version 3.10 \
+  --platform manylinux_2_28_x86_64 \
+  --python-version 3.12 \
   --implementation cp \
   --only-binary=:all: \
   requests==2.31.0 simple_salesforce==1.12.5 \
   --upgrade --quiet
 
-# Copy Lambda code
-cp "${SCRIPT_DIR}/lambda_function.py" "${PACKAGE_DIR}/"
-# por_document_types may be in project root or same dir
-[ -f "${SCRIPT_DIR}/por_document_types.py" ] && cp "${SCRIPT_DIR}/por_document_types.py" "${PACKAGE_DIR}/"
-[ -f "${SCRIPT_DIR}/../por_document_types.py" ] && cp "${SCRIPT_DIR}/../por_document_types.py" "${PACKAGE_DIR}/"
-[ -f "${SCRIPT_DIR}/por_document_types/__init__.py" ] && cp -r "${SCRIPT_DIR}/por_document_types" "${PACKAGE_DIR}/"
+# Copy Lambda code (sources in project root; script may be in build/ subdir)
+PROJECT_ROOT="${SCRIPT_DIR}"
+[ -f "${SCRIPT_DIR}/lambda_function.py" ] || PROJECT_ROOT="${SCRIPT_DIR}/.."
+cp "${PROJECT_ROOT}/lambda_function.py" "${PACKAGE_DIR}/"
+[ -f "${PROJECT_ROOT}/por_document_types.py" ] && cp "${PROJECT_ROOT}/por_document_types.py" "${PACKAGE_DIR}/"
+[ -f "${PROJECT_ROOT}/por_document_types/__init__.py" ] && cp -r "${PROJECT_ROOT}/por_document_types" "${PACKAGE_DIR}/"
 
 # Create zip
 cd "${PACKAGE_DIR}"
