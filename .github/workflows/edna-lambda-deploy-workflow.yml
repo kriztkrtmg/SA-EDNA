@@ -49,7 +49,7 @@ jobs:
 
       # Setup the specified Python version.
       - name: Set up Python
-        uses: actions/setup-python@v1
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ inputs.python-version }}
       # Configure AWS credentials based on the branch/environment.
