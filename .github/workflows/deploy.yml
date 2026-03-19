@@ -13,6 +13,6 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ github.ref == 'refs/heads/prod' && secrets.AWS_SECRET_ACCESS_KEY || secrets.NON_PROD_AWS_SECRET_ACCESS_KEY }}
       SA_PIPELINES_SLACK_HOOK_URL: ${{ secrets.SA_PIPELINES_SLACK_HOOK_URL }}
     with:
-      python-version: '3.11'
+      python-version: '3.9'
       file-extensions: '*.py *.json'
       branch: ${{ github.ref_name }}

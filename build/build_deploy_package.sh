@@ -18,12 +18,14 @@ mkdir -p "${PACKAGE_DIR}"
 # Use --platform to get Linux wheels when building on macOS; avoids "invalid ELF header"
 # For ARM Lambda, change to: manylinux2014_aarch64
 # Install Lambda deps (exclude boto3/botocore - in runtime).
-# Use Python 3.12 + manylinux_2_28 for cryptography; requires Lambda runtime Python 3.12 (Amazon Linux 2023, GLIBC 2.34).
+# Python 3.9 + manylinux2014 for Amazon Linux 2 (GLIBC 2.26) compatibility.
+# Pin cryptography<39 for GLIBC 2.26; 41+ requires GLIBC 2.28.
 pip3 install --target "${PACKAGE_DIR}" \
-  --platform manylinux_2_28_x86_64 \
-  --python-version 3.12 \
+  --platform manylinux2014_x86_64 \
+  --python-version 3.9 \
   --implementation cp \
   --only-binary=:all: \
+  "cryptography>=38.0.0,<39.0.0" \
   requests==2.31.0 simple_salesforce==1.12.5 \
   --upgrade --quiet
 
