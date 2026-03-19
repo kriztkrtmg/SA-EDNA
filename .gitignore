@@ -3,3 +3,6 @@ server.key
 
 # CloudWatch error logs
 error_logs/
+
+# generated documentation for Confluence
+docs/

@@ -60,22 +60,14 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
 
-      # Install the virtual environment tool.
-      - run: pip install virtualenv
-
-      # Create the virtual environment, install requirements, and create the deployment package.
-      - run: |
-          virtualenv venv
-          source venv/bin/activate
-          pip install -r requirements.txt
-          deactivate
-          cd venv/lib/python${{ inputs.python-version }}/site-packages
-          zip -r ../../../../deployment-package.zip .
-          cd ../../../../
-
-      # Zip specified file types into the deployment package.
-      - name: Zip files
-        run: zip -g deployment-package.zip ${{ inputs.file-extensions }}
+      # Build deployment package using build script.
+      # Uses --platform manylinux2014_x86_64 so pip fetches Linux wheels compatible with
+      # Amazon Linux 2 (GLIBC 2.26). Without this, pip on Ubuntu gets manylinux_2_28 wheels
+      # that require GLIBC 2.28 and cause: "version `GLIBC_2.28' not found".
+      - name: Build Lambda deployment package
+        run: |
+          chmod +x build/build_deploy_package.sh
+          ./build/build_deploy_package.sh
 
       # Update the AWS Lambda function with the new code.
       - name: Deploy to Lambda
@@ -86,7 +78,7 @@ jobs:
             FUNCTION_NAME=edna-dev-salesforce-document-upload
           fi
           echo "Deploying to Lambda: $FUNCTION_NAME"
-          aws lambda update-function-code --function-name $FUNCTION_NAME --zip-file fileb://deployment-package.zip
+          aws lambda update-function-code --function-name $FUNCTION_NAME --zip-file fileb://build/build/lambda_deploy.zip
       # Notify Slack about the deployment status.
       - name: Notify slack
         if: always() # Ensure this step runs even if previous steps fail.
