@@ -11,7 +11,7 @@ flowchart TB
     end
     A --> B[Parse scholar_id file_type file_name doc_id doc_data]
     B --> C[auth]
-    C --> D[Salesforce JWT auth with server.key]
+    C --> D[Salesforce JWT auth with SERVER_KEY]
     D --> E[get_salesforce_id]
     E --> F{document_type?}
     F -->|Physical_Form| G[Parse doc_data for physical_date expiration_date]
@@ -40,8 +40,66 @@ flowchart TB
 | `SALESFORCE_API_BASE_URL` | Salesforce instance host (e.g. `successacademies.my.salesforce.com`). |
 | `SALESFORCE_API_DOCUMENT_PATH` | Apex REST path (e.g. `services/apexrest/document`). |
 | `SF_USERNAME`, `SF_CLIENTID`, `SF_LOGIN_DOMAIN`, `SF_MY_DOMAIN` | Used by `auth()` for Salesforce JWT login. |
+| `SERVER_KEY` | RSA private key (PEM format) for Salesforce JWT auth. Use when storing the key directly in Lambda env vars. Use literal `\n` for newlines if the env var doesn't support multi-line values. |
+| `SERVER_KEY_SECRET_ARN` | ARN of an AWS Secrets Manager secret containing the RSA private key. Takes precedence over `SERVER_KEY` if both are set. Preferred for production. |
 
-A `server.key` file must exist next to the Lambda script for Salesforce authentication.
+Either `SERVER_KEY` (env var) or `SERVER_KEY_SECRET_ARN` (Secrets Manager) must be set for Salesforce JWT authentication.
+
+### Using AWS Secrets Manager (recommended for production)
+
+1. **Create the secret** in AWS Secrets Manager with the raw PEM key content:
+
+   ```bash
+   aws secretsmanager create-secret \
+     --name edna-salesforce-document-upload/server-key \
+     --secret-string "$(cat server.key)" \
+     --profile dev
+   ```
+
+   Or in the Console: Secrets Manager → Store a new secret → Other type of secret → Plaintext, paste the full `-----BEGIN PRIVATE KEY-----` ... `-----END PRIVATE KEY-----` content.
+
+2. **Grant the Lambda IAM permission** to read the secret:
+
+   ```json
+   {
+     "Effect": "Allow",
+     "Action": ["secretsmanager:GetSecretValue"],
+     "Resource": "arn:aws:secretsmanager:us-east-1:ACCOUNT_ID:secret:edna-salesforce-document-upload/server-key-*"
+   }
+   ```
+
+3. **Set the Lambda env var** `SERVER_KEY_SECRET_ARN` to the secret's ARN (e.g. `arn:aws:secretsmanager:us-east-1:123456789012:secret:edna-salesforce-document-upload/server-key-AbCdEf`).
+
+---
+
+## Deployment: `build_deploy_package.sh`
+
+### Why use it
+
+The Lambda depends on third-party packages (`requests`, `simple_salesforce`, and their dependencies like `cryptography`) that are not included in the AWS Lambda Python runtime. You must bundle these with your code before deploying.
+
+**Additionally**, if you build on macOS, `pip install` produces macOS binaries. Lambda runs on Amazon Linux, so those binaries fail at runtime with errors like `invalid ELF header`. The build script uses pip’s `--platform manylinux2014_x86_64` so dependencies are installed as Linux wheels, even when building on a Mac.
+
+### How to use it
+
+1. Ensure `por_document_types.py` (if used) is in the project directory or parent. The Lambda must have the `SERVER_KEY` env var configured (no file needed).
+2. Run the script from the project root:
+
+   ```bash
+   ./build_deploy_package.sh
+   ```
+
+3. The script creates `build/lambda_deploy.zip` containing your code and dependencies.
+4. Upload the zip to your Lambda (Console or CLI):
+
+   ```bash
+   aws lambda update-function-code \
+     --function-name <YOUR_LAMBDA_NAME> \
+     --zip-file fileb://build/lambda_deploy.zip \
+     --profile <profile>
+   ```
+
+For ARM Lambda (Graviton2), edit the script and change `manylinux2014_x86_64` to `manylinux2014_aarch64`.
 
 ---
 
@@ -55,7 +113,7 @@ Entry point for the Lambda. Reads `queryStringParameters` for `scholar_id`, `fil
 
 ### `auth()`
 
-Authenticates to Salesforce using JWT (username, consumer key, `server.key`, instance URL, domain from env). Returns a `Salesforce` client instance; the global `sf` is set in `lambda_handler` from this return value.
+Authenticates to Salesforce using JWT (username, consumer key, `SERVER_KEY` from env, instance URL, domain from env). Returns a `Salesforce` client instance; the global `sf` is set in `lambda_handler` from this return value.
 
 ---
 

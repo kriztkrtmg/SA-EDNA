@@ -1,5 +1,11 @@
-# CLoudWatch logs for debugging
+# Private key (never commit)
+server.key
+
+# CloudWatch error logs
 error_logs/
+
+# generated documentation for Confluence
+docs/
 
 # old functionality for packaging repo and uploading to AWS Lambda console manually
 build/

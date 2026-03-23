@@ -19,12 +19,36 @@ from datetime import datetime
 from por_document_types import POR_DOCUMENT_TYPES
 
 s3_client = boto3.client("s3", region_name="us-east-1")
+secrets_client = boto3.client("secretsmanager", region_name="us-east-1")
 
 STAGE = os.environ["STAGE"]
 SALESFORCE_DOCUMENT_INGEST_BUCKET = os.environ["SALESFORCE_DOCUMENT_INGEST_BUCKET"] # e.g.: 'edna-prod-sa-salesforce-documents'
 AWS_METADATA_FIELD_PREFIX = "x-amz-meta-"
 SALESFORCE_API_BASE_URL = os.environ["SALESFORCE_API_BASE_URL"] # e.g.: successacademies.my.salesforce.com
 SALESFORCE_API_DOCUMENT_PATH = os.environ["SALESFORCE_API_DOCUMENT_PATH"] # e.g.: 'services/apexrest/document'
+
+
+def _get_server_key():
+    """
+    Retrieve the RSA private key from SERVER_KEY (env) or SERVER_KEY_SECRET_ARN (Secrets Manager).
+    SERVER_KEY_SECRET_ARN takes precedence if set.
+    """
+    secret_arn = os.environ.get("SERVER_KEY_SECRET_ARN")
+    if secret_arn:
+        try:
+            response = secrets_client.get_secret_value(SecretId=secret_arn)
+        except ClientError as e:
+            raise ValueError(f"Failed to retrieve SERVER_KEY from Secrets Manager: {e}") from e
+        secret = response.get("SecretString")
+        if not secret:
+            raise ValueError("SERVER_KEY_SECRET_ARN secret is empty")
+        return secret
+    server_key = os.environ.get("SERVER_KEY")
+    if not server_key:
+        raise ValueError(
+            "Either SERVER_KEY or SERVER_KEY_SECRET_ARN environment variable is required for Salesforce JWT auth"
+        )
+    return server_key
 
 
 def iso8601_to_date_string(iso_str):
@@ -47,12 +71,14 @@ def iso8601_to_date_string(iso_str):
 
 
 def lambda_handler(event, context):
+    print('[DEBUG] lambda_handler started')
     print('<-- event -->')
     print(json.dumps(event))
-    
-    
+
     global sf
+    print('[DEBUG] calling auth()...')
     sf = auth()
+    print('[DEBUG] auth() returned successfully')
 
     bucket_name = None
     file_metadata = None
@@ -71,7 +97,9 @@ def lambda_handler(event, context):
         file_metadata = event.get("queryStringParameters").get("doc_data") or None
 
     documentChecklistItemId = None
+    print('[DEBUG] calling get_salesforce_id()...')
     salesforce_document_data = get_salesforce_id(scholar_id, document_type, file_metadata)
+    print('[DEBUG] get_salesforce_id() returned')
     if salesforce_document_data:
         salesforce_documentChecklistItemId = salesforce_document_data.get('documentChecklistItemId')
         if salesforce_documentChecklistItemId:
@@ -105,29 +133,45 @@ def auth():
     client_id = os.environ.get("SF_CLIENTID")
     domain = os.environ.get("SF_LOGIN_DOMAIN")
     instance = os.environ.get("SF_MY_DOMAIN")
+    server_key = _get_server_key()
     print(f"Salesforce Login Domain: {domain}")
     print(f"Salesforce Login Instance: {instance}")
     print(f"Salesforce Username: {username}")
     print(f"Salesforce Client ID: {client_id}")
 
-    keyfile = os.path.join(os.path.dirname(__file__), "server.key")
-    sf = Salesforce(
-        username=username,
-        consumer_key=client_id,
-        privatekey_file=keyfile,
-        instance_url=instance,
-        domain=domain,
-    )
-    print(f"Salesforce Instance: {sf.sf_instance}")
-    access_token = sf.session_id
-    print("Salesforce Access Token:", access_token)
-    return sf
+    # Support env vars / secrets where newlines are stored as literal \n
+    if isinstance(server_key, str) and "\\n" in server_key:
+        server_key = server_key.replace("\\n", "\n")
+    print("[DEBUG] auth: calling Salesforce() constructor (JWT OAuth token exchange)...")
+    try:
+        sf = Salesforce(
+            username=username,
+            consumer_key=client_id,
+            privatekey=server_key,
+            instance_url=instance,
+            domain=domain,
+        )
+        print(f"[DEBUG] auth: Salesforce() constructor returned")
+        print(f"Salesforce Instance: {sf.sf_instance}")
+        access_token = sf.session_id
+        print("Salesforce Access Token:", access_token)
+        return sf
+    except Exception as e:
+        print(f"[DEBUG] auth: EXCEPTION: {type(e).__name__}: {e}")
+        raise
 
 
     
 def get_salesforce_id(scholar_id: str, document_type: str, file_metadata: str):
     global sf
-    url = f"https://{SALESFORCE_API_BASE_URL}/{SALESFORCE_API_DOCUMENT_PATH}"
+    # Strip scheme if env var includes https:// or http:// (code adds https://)
+    base = (SALESFORCE_API_BASE_URL or "").strip()
+    for prefix in ("https://", "http://"):
+        if base.lower().startswith(prefix):
+            base = base[len(prefix):].strip()
+    base = base.rstrip("/")
+    url = f"https://{base}/{SALESFORCE_API_DOCUMENT_PATH.lstrip('/')}"
+    print(f"[DEBUG] get_salesforce_id: url={url}")
     token =  sf.session_id
     headers = {
         'Authorization': 'Bearer ' + token,
@@ -203,9 +247,15 @@ def get_salesforce_id(scholar_id: str, document_type: str, file_metadata: str):
     """
     print("Generated curl command:\n", curl_command)
 
-    response = requests.post(url, headers=headers, json=data)
-    print(response.json())
-    return response.json()
+    print("[DEBUG] get_salesforce_id: sending POST to Salesforce document API...")
+    try:
+        response = requests.post(url, headers=headers, json=data)
+        print(f"[DEBUG] get_salesforce_id: response status={response.status_code}")
+        print(response.json())
+        return response.json()
+    except Exception as e:
+        print(f"[DEBUG] get_salesforce_id: EXCEPTION: {type(e).__name__}: {e}")
+        raise
 
 
 def get_presigned_put_url_for_file_upload(bucket_name, key, metadata):
