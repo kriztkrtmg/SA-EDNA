@@ -2,7 +2,17 @@ import json
 import os
 import boto3
 import requests
-from simple_salesforce import Salesforce
+
+try:
+    from simple_salesforce import Salesforce
+except ModuleNotFoundError as e:
+    if "_cffi_backend" in str(e) or "cffi" in str(e).lower():
+        raise ModuleNotFoundError(
+            "Lambda deployment is missing cffi/cryptography Linux wheels. "
+            "Install dependencies from requirements.txt into the deployment package "
+            "(use manylinux2014_x86_64 wheels on Amazon Linux 2 / Python 3.9)."
+        ) from e
+    raise
 from botocore.exceptions import ClientError
 from botocore.client import Config
 from datetime import datetime
@@ -17,7 +27,6 @@ SALESFORCE_API_BASE_URL = os.environ["SALESFORCE_API_BASE_URL"] # e.g.: successa
 SALESFORCE_API_DOCUMENT_PATH = os.environ["SALESFORCE_API_DOCUMENT_PATH"] # e.g.: 'services/apexrest/document'
 
 
-# Functions
 def iso8601_to_date_string(iso_str):
     """
     Convert ISO 8601 date-time string to YYYY-MM-DD. Returns None if missing, empty, or invalid.
