@@ -75,26 +75,36 @@ def lambda_handler(event, context):
     print('<-- event -->')
     print(json.dumps(event))
 
-    global sf
-    print('[DEBUG] calling auth()...')
-    sf = auth()
-    print('[DEBUG] auth() returned successfully')
-
     bucket_name = None
     file_metadata = None
-    
-    scholar_id = "undefined"
-    document_type = "undefined"
+
+    scholar_id = None
+    document_type = None
     file_name = "undefined"
     doc_id = "undefined"
     file_metadata = None
 
     if (event.get("queryStringParameters")):
-        scholar_id = (event.get("queryStringParameters").get("scholar_id") or "undefined").lower()
-        document_type = event.get("queryStringParameters").get("file_type") or "undefined"
+        scholar_id = event.get("queryStringParameters").get("scholar_id") or None
+        if scholar_id:
+            scholar_id = scholar_id.lower()
+        document_type = event.get("queryStringParameters").get("file_type") or None
         file_name = event.get("queryStringParameters").get("file_name") or "undefined"
         doc_id = event.get("queryStringParameters").get("doc_id") or "undefined"
         file_metadata = event.get("queryStringParameters").get("doc_data") or None
+
+    missing = []
+    if not scholar_id:
+        missing.append("scholar_id")
+    if not document_type:
+        missing.append("file_type")
+    if missing:
+        return MissingParametersResponse(missing)
+
+    global sf
+    print('[DEBUG] calling auth()...')
+    sf = auth()
+    print('[DEBUG] auth() returned successfully')
 
     documentChecklistItemId = None
     print('[DEBUG] calling get_salesforce_id()...')
@@ -405,6 +415,23 @@ def SuccessResponse(body: dict = None):
         response["body"] = json.dumps(body)
 
     return response
+
+def MissingParametersResponse(missing: list):
+    message = f"Missing required parameter(s): {', '.join(missing)}"
+    return {
+        "statusCode": 400,
+        "headers": {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Credentials": True,
+        },
+        "body": json.dumps({
+            "error": {
+                "code": "MISSING-PARAMETERS",
+                "message": message,
+                "missing_parameters": missing,
+            }
+        }),
+    }
 
 def ScholarNotFoundErrorResponse():
     # set response

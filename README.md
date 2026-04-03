@@ -204,3 +204,16 @@ Looks up the Proof of Residency document type in `POR_DOCUMENT_TYPES` by `NAME` 
 ### `test()`
 
 Local test helper that builds a sample event with `queryStringParameters` and calls `lambda_handler(event, None)`. Not used in production.
+
+---
+
+## Troubleshooting
+
+### Lambda timeout during Salesforce auth
+
+If CloudWatch shows `Status: timeout` shortly after `auth: calling Salesforce() constructor (JWT OAuth token exchange)...`, the Lambda is timing out while performing the JWT-to-access-token exchange with Salesforce. The default Lambda timeout (3 seconds) is often too short for this external HTTPS call, especially on cold starts.
+
+**Fix:** Increase the Lambda timeout to at least 15–30 seconds.
+
+- **AWS Console:** Lambda → Configuration → General configuration → Edit → Timeout → 30 seconds
+- **CLI:** `aws lambda update-function-configuration --function-name edna-prod-salesforce-document-upload --timeout 30`
