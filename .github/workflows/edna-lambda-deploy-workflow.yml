@@ -79,6 +79,7 @@ jobs:
           fi
           echo "Deploying to Lambda: $FUNCTION_NAME"
           aws lambda update-function-code --function-name $FUNCTION_NAME --zip-file fileb://build/build/lambda_deploy.zip
+          aws lambda wait function-updated --function-name $FUNCTION_NAME
           aws lambda update-function-configuration --function-name $FUNCTION_NAME --timeout 30
       # Notify Slack about the deployment status.
       - name: Notify slack
