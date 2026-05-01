@@ -19,13 +19,18 @@ on:
         required: false
         default: 'prod'
         type: string
+      aws-role-arn:
+        description: 'AWS IAM Role ARN to assume via OIDC'
+        required: true
+        type: string
     secrets:
-      AWS_ACCESS_KEY_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
-        required: true
       SA_PIPELINES_SLACK_HOOK_URL:
         required: true
+
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   zip-deploy-lambda:
     runs-on: ubuntu-latest
@@ -54,10 +59,9 @@ jobs:
           python-version: ${{ inputs.python-version }}
       # Configure AWS credentials based on the branch/environment.
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v1
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ inputs.aws-role-arn }}
           aws-region: us-east-1
 
       # Build deployment package using build script.
