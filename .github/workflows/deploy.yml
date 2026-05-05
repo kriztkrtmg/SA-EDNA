@@ -4,14 +4,20 @@ on:
   push:
     branches: [dev, prod]
 
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   deploy:
-    # the @tag cannot be used for prod just yet because no such file exists in prod yet. Need to test dev Lambda first, will update this to prod once QA passed
     uses: successacademycharterschools/edna-prod-salesforce-document-upload/.github/workflows/edna-lambda-deploy-workflow.yml@dev
+    permissions:
+      id-token: write
+      contents: read
     secrets:
-      AWS_ACCESS_KEY_ID: ${{ github.ref == 'refs/heads/prod' && secrets.AWS_ACCESS_KEY_ID || secrets.NON_PROD_AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ github.ref == 'refs/heads/prod' && secrets.AWS_SECRET_ACCESS_KEY || secrets.NON_PROD_AWS_SECRET_ACCESS_KEY }}
       SA_PIPELINES_SLACK_HOOK_URL: ${{ secrets.SA_PIPELINES_SLACK_HOOK_URL }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      NON_PROD_AWS_ROLE_ARN: ${{ secrets.NON_PROD_AWS_ROLE_ARN }}
     with:
       python-version: '3.9'
       file-extensions: '*.py *.json'
