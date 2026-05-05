@@ -19,12 +19,12 @@ on:
         required: false
         default: 'prod'
         type: string
-      aws-role-arn:
-        description: 'AWS IAM Role ARN to assume via OIDC'
-        required: true
-        type: string
     secrets:
       SA_PIPELINES_SLACK_HOOK_URL:
+        required: true
+      AWS_ROLE_ARN:
+        required: true
+      NON_PROD_AWS_ROLE_ARN:
         required: true
 
 permissions:
@@ -58,10 +58,19 @@ jobs:
         with:
           python-version: ${{ inputs.python-version }}
       # Configure AWS credentials based on the branch/environment.
+      - name: Set AWS Role ARN
+        id: set-role
+        run: |
+          if [[ "${{ github.ref_name }}" == "main" || "${{ github.ref_name }}" == "prod" ]]; then
+            echo "role_arn=${{ secrets.AWS_ROLE_ARN }}" >> $GITHUB_OUTPUT
+          else
+            echo "role_arn=${{ secrets.NON_PROD_AWS_ROLE_ARN }}" >> $GITHUB_OUTPUT
+          fi
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ inputs.aws-role-arn }}
+          role-to-assume: ${{ steps.set-role.outputs.role_arn }}
           aws-region: us-east-1
 
       # Build deployment package using build script.

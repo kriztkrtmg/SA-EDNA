@@ -16,8 +16,9 @@ jobs:
       contents: read
     secrets:
       SA_PIPELINES_SLACK_HOOK_URL: ${{ secrets.SA_PIPELINES_SLACK_HOOK_URL }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      NON_PROD_AWS_ROLE_ARN: ${{ secrets.NON_PROD_AWS_ROLE_ARN }}
     with:
       python-version: '3.9'
       file-extensions: '*.py *.json'
       branch: ${{ github.ref_name }}
-      aws-role-arn: ${{ github.ref == 'refs/heads/prod' && secrets.AWS_ROLE_ARN || secrets.NON_PROD_AWS_ROLE_ARN }}
