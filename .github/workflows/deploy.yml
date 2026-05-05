@@ -2,7 +2,7 @@ name: Deploy Lambda
 
 on:
   push:
-    branches: [dev, prod, feature/SCET-842-github-oidc-setup]
+    branches: [dev, prod]
 
 permissions:
   id-token: write
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   deploy:
-    uses: successacademycharterschools/edna-prod-salesforce-document-upload/.github/workflows/edna-lambda-deploy-workflow.yml@feature/SCET-842-github-oidc-setup
+    uses: successacademycharterschools/edna-prod-salesforce-document-upload/.github/workflows/edna-lambda-deploy-workflow.yml@dev
     permissions:
       id-token: write
       contents: read
