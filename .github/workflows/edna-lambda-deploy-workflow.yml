@@ -20,12 +20,17 @@ on:
         default: 'prod'
         type: string
     secrets:
-      AWS_ACCESS_KEY_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
-        required: true
       SA_PIPELINES_SLACK_HOOK_URL:
         required: true
+      AWS_ROLE_ARN:
+        required: true
+      NON_PROD_AWS_ROLE_ARN:
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   zip-deploy-lambda:
     runs-on: ubuntu-latest
@@ -45,7 +50,7 @@ jobs:
 
       # Check out the code of the calling repository.
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
       # Setup the specified Python version.
       - name: Set up Python
@@ -53,11 +58,19 @@ jobs:
         with:
           python-version: ${{ inputs.python-version }}
       # Configure AWS credentials based on the branch/environment.
+      - name: Set AWS Role ARN
+        id: set-role
+        run: |
+          if [[ "${{ github.ref_name }}" == "main" || "${{ github.ref_name }}" == "prod" ]]; then
+            echo "role_arn=${{ secrets.AWS_ROLE_ARN }}" >> $GITHUB_OUTPUT
+          else
+            echo "role_arn=${{ secrets.NON_PROD_AWS_ROLE_ARN }}" >> $GITHUB_OUTPUT
+          fi
+
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v1
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ steps.set-role.outputs.role_arn }}
           aws-region: us-east-1
 
       # Build deployment package using build script.
@@ -83,9 +96,10 @@ jobs:
           aws lambda update-function-configuration --function-name $FUNCTION_NAME --timeout 30
       # Notify Slack about the deployment status.
       - name: Notify slack
-        if: always() # Ensure this step runs even if previous steps fail.
-        uses: slackapi/slack-github-action@v1.16.0
+        if: always()
+        uses: slackapi/slack-github-action@v3.0.1
         with:
-          payload: '{"text":"Repository: ${{ github.repository }}, Environment: ${{ github.ref_name }}, Branch: ${{ github.ref }}, Status: ${{ job.status }} "}'
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SA_PIPELINES_SLACK_HOOK_URL }}
+          webhook: ${{ secrets.SA_PIPELINES_SLACK_HOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            {"text":"Repository: ${{ github.repository }}, Environment: ${{ github.ref_name }}, Branch: ${{ github.ref }}, Status: ${{ job.status }} "}
